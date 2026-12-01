@@ -1,0 +1,9 @@
+{
+  "name": "Panel & Ink — Webtoon Drafting Studio",
+  "short_name": "Panel & Ink",
+  "description": "Local-first webtoon storyboarder, mobile scroll pacing preview, platform auto-slicer, and image converter.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF9F6",
+  "theme_color": "#121214"
+}
