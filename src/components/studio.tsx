@@ -41,6 +41,7 @@ import { HomePage } from "./home-page";
 import { DrawingCanvas } from "./drawing-canvas";
 import { StudioGuide, type GuideAction } from "./studio-guide";
 import { AuthPrototypeModal } from "./auth-prototype-modal";
+import type { GuidedStateMessage } from "@/lib/reliability";
 import { CreatorPlanner } from "./creator-planner";
 import { PublishHub } from "./publish-hub";
 import { ToolsHub } from "./tools-hub";
@@ -227,6 +228,7 @@ export default function Studio() {
   // Guide drawer, auth prototype & upgrade modal
   const [guideOpen, setGuideOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authCallbackNotice, setAuthCallbackNotice] = useState<GuidedStateMessage | null>(null);
   const [upgradeModal, setUpgradeModal] = useState<{
     open: boolean;
     feature?: string;
@@ -267,6 +269,71 @@ export default function Studio() {
     void loadAllPanelImagesLocal().then((imgs) => setImageMap(imgs));
     void loadAllPanelDrawingsLocal().then((draws) => setDrawingMap(draws));
     hydratedRef.current = true;
+  }, []);
+
+  // Handle Supabase email confirmation redirect hash (#access_token=... or #error=...)
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.location.hash) return;
+    const rawHash = window.location.hash.replace(/^#/, "");
+    if (!rawHash.includes("access_token=") && !rawHash.includes("error=")) return;
+
+    const params = new URLSearchParams(rawHash);
+    const accessToken = params.get("access_token");
+    const refreshToken = params.get("refresh_token") || "";
+    const hashError = params.get("error_description") || params.get("error");
+
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+
+    if (accessToken) {
+      void fetch("/api/auth/callback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ access_token: accessToken, refresh_token: refreshToken }),
+      })
+        .then((r) => r.json())
+        .then((data: { ok?: boolean; message?: string; error?: string }) => {
+          setAuthCallbackNotice({
+            id: data.ok ? "cb-ok" : "cb-err",
+            label: data.ok ? "Verified" : "Verification notice",
+            severity: data.ok ? "success" : "attention",
+            temporary: !data.ok,
+            fieldTarget: "form",
+            message: data.ok
+              ? data.message || "Email verified — you are now signed in!"
+              : data.error || "That link expired or was already used.",
+            nextStep: data.ok
+              ? "You can now sync your projects to your private Supabase database."
+              : "Switch to Sign In below and enter your email and password.",
+            recoveryAction: "OK",
+          });
+          setAuthModalOpen(true);
+        })
+        .catch(() => {
+          setAuthCallbackNotice({
+            id: "cb-net",
+            label: "Verification notice",
+            severity: "attention",
+            temporary: true,
+            fieldTarget: "form",
+            message: "Could not finish email verification automatically.",
+            nextStep: "Sign in below with your email and password.",
+            recoveryAction: "Sign In",
+          });
+          setAuthModalOpen(true);
+        });
+    } else if (hashError) {
+      setAuthCallbackNotice({
+        id: "cb-hash-err",
+        label: "Email link notice",
+        severity: "attention",
+        temporary: true,
+        fieldTarget: "form",
+        message: `Supabase link notice: ${hashError.replace(/\+/g, " ")}.`,
+        nextStep: "If your email is already verified, just sign in below with your email and password (no need to request another signup email).",
+        recoveryAction: "Sign In",
+      });
+      setAuthModalOpen(true);
+    }
   }, []);
 
   // Debounced autosave
@@ -2333,7 +2400,11 @@ export default function Studio() {
       <AuthPrototypeModal
         open={authModalOpen}
         activeProject={activeProject}
-        onClose={() => setAuthModalOpen(false)}
+        externalNotice={authCallbackNotice}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setAuthCallbackNotice(null);
+        }}
       />
 
       <UpgradeDialog

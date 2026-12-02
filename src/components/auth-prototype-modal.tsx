@@ -24,6 +24,7 @@ interface AuthPrototypeModalProps {
   open: boolean;
   onClose: () => void;
   activeProject?: ComicProject;
+  externalNotice?: GuidedStateMessage | null;
 }
 
 type AuthMode = "signin" | "signup" | "reset";
@@ -33,7 +34,7 @@ interface SessionUser {
   email: string;
 }
 
-export function AuthPrototypeModal({ open, onClose, activeProject }: AuthPrototypeModalProps) {
+export function AuthPrototypeModal({ open, onClose, activeProject, externalNotice }: AuthPrototypeModalProps) {
   const [mode, setMode] = useState<AuthMode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -76,9 +77,13 @@ export function AuthPrototypeModal({ open, onClose, activeProject }: AuthPrototy
     };
   }, [open]);
 
+  useEffect(() => {
+    if (externalNotice) setFormState(externalNotice);
+  }, [externalNotice]);
+
   if (!open) return null;
 
-  const needsChallenge = attemptCount >= 2;
+  const needsChallenge = attemptCount >= 4;
 
   const validateFields = (): boolean => {
     let ok = true;

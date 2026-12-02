@@ -11,11 +11,11 @@ import {
 const MAX_JSON_BYTES = 8 * 1024;
 
 export async function POST(request: Request) {
-  const rl = checkRateLimit(getClientKey(request, "auth"), 10, 60_000);
+  const rl = checkRateLimit(getClientKey(request, "auth"), 20, 60_000);
   if (!rl.allowed) {
     return NextResponse.json(
       {
-        error: "Too many authentication attempts. Try again shortly.",
+        error: "Too many authentication attempts. Wait 1 minute and try again.",
         code: "RATE_LIMITED",
       },
       {
@@ -76,7 +76,7 @@ export async function POST(request: Request) {
   try {
     // 1. Password Reset (never reveals whether email exists)
     if (mode === "reset") {
-      await fetch(`${sb.url}/auth/v1/recover`, {
+      const res = await fetch(`${sb.url}/auth/v1/recover`, {
         method: "POST",
         headers: {
           apikey: sb.anonKey,
@@ -84,6 +84,15 @@ export async function POST(request: Request) {
         },
         body: JSON.stringify({ email }),
       });
+      if (res.status === 429) {
+        return NextResponse.json(
+          {
+            error: "Supabase paused sending emails briefly (free-tier hourly limit). Please wait a few minutes.",
+            code: "EMAIL_RATE_LIMIT",
+          },
+          { status: 429 }
+        );
+      }
       return NextResponse.json({
         ok: true,
         message: "If an account exists for that email, a password reset link is on its way.",
@@ -97,7 +106,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. Sign Up (non-enumerating response)
+    // 2. Sign Up
     if (mode === "signup") {
       const res = await fetch(`${sb.url}/auth/v1/signup`, {
         method: "POST",
@@ -109,6 +118,35 @@ export async function POST(request: Request) {
       });
 
       if (!res.ok) {
+        const errBody = (await res.json().catch(() => ({}))) as {
+          error_code?: string;
+          msg?: string;
+          message?: string;
+        };
+        const errCode = (errBody.error_code || "").toLowerCase();
+        const errMsg = (errBody.msg || errBody.message || "").toLowerCase();
+
+        if (res.status === 429 || errCode.includes("rate_limit") || errMsg.includes("rate limit")) {
+          return NextResponse.json(
+            {
+              error:
+                "Supabase paused sending emails (free-tier hourly limit). If you already signed up, switch to the Sign In tab instead.",
+              code: "EMAIL_RATE_LIMIT",
+            },
+            { status: 429 }
+          );
+        }
+
+        if (errCode.includes("user_already_exists") || errMsg.includes("already registered")) {
+          return NextResponse.json(
+            {
+              error: "An account with this email already exists. Switch to the Sign In tab and log in.",
+              code: "USER_EXISTS",
+            },
+            { status: 400 }
+          );
+        }
+
         return NextResponse.json(
           {
             error: "We couldn't complete sign-up right now. Double-check your email or try signing in.",
@@ -121,8 +159,18 @@ export async function POST(request: Request) {
       const data = (await res.json()) as {
         access_token?: string;
         refresh_token?: string;
-        user?: { id?: string; email?: string };
+        user?: { id?: string; email?: string; identities?: unknown[] };
       };
+
+      if (!data.access_token && Array.isArray(data.user?.identities) && data.user.identities.length === 0) {
+        return NextResponse.json(
+          {
+            error: "This email is already registered. Switch to the Sign In tab and enter your password.",
+            code: "USER_EXISTS",
+          },
+          { status: 400 }
+        );
+      }
 
       const response = NextResponse.json({
         ok: true,
@@ -130,7 +178,7 @@ export async function POST(request: Request) {
         user: data.access_token && data.user?.id ? { id: data.user.id, email: data.user.email || email } : null,
         message: data.access_token
           ? "Account created and signed in."
-          : "Check your inbox to verify your email address before signing in.",
+          : "Check your inbox to verify your email address, or sign in once confirmed.",
       });
 
       if (data.access_token) {
@@ -153,9 +201,28 @@ export async function POST(request: Request) {
     });
 
     if (!res.ok) {
+      const errBody = (await res.json().catch(() => ({}))) as {
+        error_code?: string;
+        error_description?: string;
+        msg?: string;
+      };
+      const code = (errBody.error_code || "").toLowerCase();
+      const desc = (errBody.error_description || errBody.msg || "").toLowerCase();
+
+      if (code === "email_not_confirmed" || desc.includes("email not confirmed")) {
+        return NextResponse.json(
+          {
+            error:
+              "Your email isn't confirmed yet. Click the link Supabase sent you, or turn off 'Confirm email' in Supabase → Authentication → Sign In / Providers → Email.",
+            code: "EMAIL_NOT_CONFIRMED",
+          },
+          { status: 400 }
+        );
+      }
+
       return NextResponse.json(
         {
-          error: "Those sign-in details don't match our records.",
+          error: "Incorrect email or password. Double-check both and try again.",
           code: "INVALID_CREDENTIALS",
         },
         { status: 401 }
