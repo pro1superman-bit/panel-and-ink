@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { verifyAuthChallenge } from "@/lib/auth-challenge";
 import { checkRateLimit, getClientKey, isHoneypotTriggered } from "@/lib/rate-limit";
 import { sanitizeText } from "@/lib/security";
 import {
@@ -9,6 +10,34 @@ import {
 } from "@/lib/supabase-rest";
 
 const MAX_JSON_BYTES = 8 * 1024;
+
+const COMMON_WEAK_PASSWORDS = new Set([
+  "1234567890",
+  "12345678901",
+  "123456789012",
+  "password123",
+  "password1234",
+  "qwerty12345",
+  "qwertyuiop",
+  "letmein1234",
+  "admin12345",
+  "welcome1234",
+]);
+
+function validateStrongPassword(password: string): string | null {
+  if (password.length < 10 || password.length > 128) {
+    return "Use a password between 10 and 128 characters.";
+  }
+  if (COMMON_WEAK_PASSWORDS.has(password.toLowerCase())) {
+    return "That password is too common. Choose a more unique passphrase.";
+  }
+  const hasLetter = /[A-Za-z]/.test(password);
+  const hasNumberOrSymbol = /[0-9!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?`~]/.test(password);
+  if (!hasLetter || !hasNumberOrSymbol) {
+    return "Include at least one letter and one number or symbol in your password.";
+  }
+  return null;
+}
 
 export async function POST(request: Request) {
   const rl = checkRateLimit(getClientKey(request, "auth"), 20, 60_000);
@@ -73,6 +102,24 @@ export async function POST(request: Request) {
     );
   }
 
+  // Server-verified dynamic human check:
+  // Always required on signup (prevents automated account creation) and verified on signin/reset when provided.
+  const shouldVerifyChallenge =
+    mode === "signup" || Boolean(body.challengeToken) || Boolean(body.challengeAnswer);
+
+  if (shouldVerifyChallenge) {
+    const check = verifyAuthChallenge(body.challengeToken, body.challengeAnswer);
+    if (!check.ok) {
+      return NextResponse.json(
+        {
+          error: check.reason || "Please complete the fresh security check below.",
+          code: "CHALLENGE_FAILED",
+        },
+        { status: 400 }
+      );
+    }
+  }
+
   try {
     // 1. Password Reset (never reveals whether email exists)
     if (mode === "reset") {
@@ -87,7 +134,7 @@ export async function POST(request: Request) {
       if (res.status === 429) {
         return NextResponse.json(
           {
-            error: "Supabase paused sending emails briefly (free-tier hourly limit). Please wait a few minutes.",
+            error: "Email delivery is temporarily rate-limited. Please wait a few minutes and try again.",
             code: "EMAIL_RATE_LIMIT",
           },
           { status: 429 }
@@ -99,7 +146,15 @@ export async function POST(request: Request) {
       });
     }
 
-    if (password.length < 10 || password.length > 128) {
+    if (mode === "signup") {
+      const pwError = validateStrongPassword(password);
+      if (pwError) {
+        return NextResponse.json(
+          { error: pwError, code: "WEAK_PASSWORD" },
+          { status: 400 }
+        );
+      }
+    } else if (password.length < 10 || password.length > 128) {
       return NextResponse.json(
         { error: "Use a password between 10 and 128 characters.", code: "INVALID_PASSWORD" },
         { status: 400 }
@@ -130,7 +185,7 @@ export async function POST(request: Request) {
           return NextResponse.json(
             {
               error:
-                "Supabase paused sending emails (free-tier hourly limit). If you already signed up, switch to the Sign In tab instead.",
+                "Too many sign-up requests right now. Wait a few minutes, or switch to Sign In if you already have an account.",
               code: "EMAIL_RATE_LIMIT",
             },
             { status: 429 }
@@ -140,7 +195,7 @@ export async function POST(request: Request) {
         if (errCode.includes("user_already_exists") || errMsg.includes("already registered")) {
           return NextResponse.json(
             {
-              error: "An account with this email already exists. Switch to the Sign In tab and log in.",
+              error: "An account with this email already exists. Switch to the Sign In tab to log in.",
               code: "USER_EXISTS",
             },
             { status: 400 }
@@ -178,7 +233,7 @@ export async function POST(request: Request) {
         user: data.access_token && data.user?.id ? { id: data.user.id, email: data.user.email || email } : null,
         message: data.access_token
           ? "Account created and signed in."
-          : "Check your inbox to verify your email address, or sign in once confirmed.",
+          : "Check your inbox to verify your email address, then sign in.",
       });
 
       if (data.access_token) {
@@ -212,8 +267,7 @@ export async function POST(request: Request) {
       if (code === "email_not_confirmed" || desc.includes("email not confirmed")) {
         return NextResponse.json(
           {
-            error:
-              "Your email isn't confirmed yet. Click the link Supabase sent you, or turn off 'Confirm email' in Supabase → Authentication → Sign In / Providers → Email.",
+            error: "Please confirm your email address using the link sent to your inbox before signing in.",
             code: "EMAIL_NOT_CONFIRMED",
           },
           { status: 400 }

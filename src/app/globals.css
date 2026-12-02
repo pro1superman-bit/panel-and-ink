@@ -968,6 +968,180 @@ body {
   .pi-mobile-dock button.is-active { color: var(--accent); }
 }
 
+/* Account Avatar Badge, Creator Pass & Single-Shot Comic Stamp Animation */
+.pi-account-chip-btn {
+  background: var(--bg-paper);
+  color: var(--ink);
+  border-color: var(--border-strong);
+  box-shadow: 2px 2px 0 var(--border-strong);
+  padding: 4px 10px 4px 5px;
+}
+.pi-account-chip-btn:hover {
+  background: var(--bg-tint);
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--accent);
+}
+.pi-account-chip-label {
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.pi-avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.pi-avatar-sm { width: 24px; height: 24px; font-size: 12px; }
+.pi-avatar-md { width: 38px; height: 38px; font-size: 16px; }
+.pi-avatar-lg { width: 58px; height: 58px; font-size: 24px; }
+
+.pi-avatar-disc {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--avatar-bg, var(--accent));
+  color: var(--avatar-ink, #FFFFFF);
+  border: 2px solid var(--border-strong);
+  box-shadow: 2px 2px 0 var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+.pi-avatar-sm .pi-avatar-disc {
+  border-width: 1.5px;
+  box-shadow: 1px 1px 0 var(--border-strong);
+}
+
+.pi-avatar-dot {
+  position: absolute;
+  z-index: 3;
+  right: -1px;
+  bottom: -1px;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #10B981;
+  border: 1.5px solid var(--bg-paper);
+}
+.pi-avatar-lg .pi-avatar-dot {
+  width: 13px;
+  height: 13px;
+  right: 0;
+  bottom: 0;
+  border-width: 2px;
+}
+
+.pi-avatar-burst {
+  position: absolute;
+  z-index: 1;
+  width: 175%;
+  height: 175%;
+  pointer-events: none;
+  opacity: 0;
+  animation: piAvatarBurstOnce 780ms var(--ease) 1 forwards;
+}
+.pi-avatar.is-celebrating .pi-avatar-disc {
+  animation: piAvatarPopOnce 540ms cubic-bezier(0.34, 1.56, 0.64, 1) 1 forwards;
+}
+
+.pi-account-pass {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 15px 16px;
+  background: var(--bg-bristol);
+  border: 1.5px solid var(--border-strong);
+  box-shadow: 3px 3px 0 var(--border-strong);
+  margin-bottom: 12px;
+  overflow: hidden;
+}
+.pi-account-pass.is-just-authenticated {
+  animation: piPassFlashOnce 650ms var(--ease) 1 forwards;
+}
+.pi-account-pass-meta { min-width: 0; flex: 1; }
+.pi-account-pass-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pi-account-pass-handle { font-size: 15.5px; font-weight: 800; letter-spacing: -0.02em; }
+.pi-account-pass-email {
+  font-size: 12px;
+  color: var(--ink-soft);
+  word-break: break-all;
+  margin-top: 2px;
+}
+
+.pi-ink-stamp {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #065F46;
+  background: #ECFDF5;
+  border: 1.5px solid #047857;
+  transform: rotate(-2deg);
+}
+.pi-ink-stamp.is-stamping {
+  animation: piComicStampOnce 520ms cubic-bezier(0.22, 1, 0.36, 1) 120ms 1 both;
+}
+
+.pi-pw-meter {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pi-pw-bars {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.pi-pw-bar {
+  height: 4px;
+  background: var(--border-subtle);
+  transition: background-color 160ms var(--ease);
+}
+.pi-pw-bar.is-lvl-1 { background: #DC2626; }
+.pi-pw-bar.is-lvl-2 { background: #D97706; }
+.pi-pw-bar.is-lvl-3 { background: #059669; }
+.pi-pw-bar.is-lvl-4 { background: #047857; }
+
+@keyframes piAvatarPopOnce {
+  0% { transform: scale(0.55) rotate(-10deg); }
+  55% { transform: scale(1.14) rotate(4deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+@keyframes piAvatarBurstOnce {
+  0% { opacity: 0; transform: scale(0.45) rotate(-18deg); }
+  30% { opacity: 0.95; transform: scale(1.02) rotate(0deg); }
+  100% { opacity: 0; transform: scale(1.32) rotate(14deg); }
+}
+@keyframes piComicStampOnce {
+  0% { opacity: 0; transform: scale(1.9) rotate(-12deg); }
+  65% { opacity: 1; transform: scale(0.94) rotate(-1deg); }
+  100% { opacity: 1; transform: scale(1) rotate(-2deg); }
+}
+@keyframes piPassFlashOnce {
+  0% { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), 3px 3px 0 var(--border-strong); }
+  100% { border-color: var(--border-strong); box-shadow: 3px 3px 0 var(--border-strong); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

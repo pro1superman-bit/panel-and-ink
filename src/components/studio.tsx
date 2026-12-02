@@ -40,7 +40,8 @@ import { BrandIntro } from "./brand-intro";
 import { HomePage } from "./home-page";
 import { DrawingCanvas } from "./drawing-canvas";
 import { StudioGuide, type GuideAction } from "./studio-guide";
-import { AuthPrototypeModal } from "./auth-prototype-modal";
+import { AuthPrototypeModal, type SessionUser } from "./auth-prototype-modal";
+import { AccountAvatar, getAccountHandle } from "./account-avatar";
 import type { GuidedStateMessage } from "@/lib/reliability";
 import { CreatorPlanner } from "./creator-planner";
 import { PublishHub } from "./publish-hub";
@@ -225,9 +226,10 @@ export default function Studio() {
   const [quickStyleName, setQuickStyleName] = useState("");
   const [studioToast, setStudioToast] = useState<string | null>(null);
 
-  // Guide drawer, auth prototype & upgrade modal
+  // Guide drawer, auth modal, active session & upgrade modal
   const [guideOpen, setGuideOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
   const [authCallbackNotice, setAuthCallbackNotice] = useState<GuidedStateMessage | null>(null);
   const [upgradeModal, setUpgradeModal] = useState<{
     open: boolean;
@@ -269,6 +271,20 @@ export default function Studio() {
     void loadAllPanelImagesLocal().then((imgs) => setImageMap(imgs));
     void loadAllPanelDrawingsLocal().then((draws) => setDrawingMap(draws));
     hydratedRef.current = true;
+  }, []);
+
+  // Load active cloud account session so the header shows the creator's avatar badge immediately
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/auth/session", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((data: { user?: SessionUser | null }) => {
+        if (!cancelled) setSessionUser(data.user || null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Handle Supabase email confirmation redirect hash (#access_token=... or #error=...)
@@ -1015,15 +1031,24 @@ export default function Studio() {
               <span>{t.btnGuide}</span>
             </button>
 
-            {/* Honest Sign-In Prototype Button */}
+            {/* Account Button with Initial Avatar Badge when signed in */}
             <button
               type="button"
-              className="pi-btn pi-btn-ghost pi-btn-sm pi-hide-md"
+              className={`pi-btn pi-btn-sm ${sessionUser ? "pi-account-chip-btn" : "pi-btn-ghost"}`}
               onClick={() => setAuthModalOpen(true)}
-              title="Sign-in & bot protection prototype (no account required for Free studio)"
+              title={sessionUser ? `Signed in as ${sessionUser.email}` : "Sign in or create a free cloud account"}
             >
-              <UserCircle size={15} className="pi-icon" />
-              <span>Account</span>
+              {sessionUser ? (
+                <>
+                  <AccountAvatar email={sessionUser.email} size="sm" online />
+                  <span className="pi-account-chip-label pi-hide-md">{getAccountHandle(sessionUser.email)}</span>
+                </>
+              ) : (
+                <>
+                  <UserCircle size={15} className="pi-icon" />
+                  <span className="pi-hide-md">Account</span>
+                </>
+              )}
             </button>
 
             {activeTab === "studio" && (
@@ -2401,6 +2426,7 @@ export default function Studio() {
         open={authModalOpen}
         activeProject={activeProject}
         externalNotice={authCallbackNotice}
+        onSessionChange={setSessionUser}
         onClose={() => {
           setAuthModalOpen(false);
           setAuthCallbackNotice(null);
