@@ -17,6 +17,9 @@ export function getServerConfig() {
     isProduction: process.env.NODE_ENV === "production",
     sessionSecret: readServerEnv("SESSION_SECRET"),
     databaseUrl: readServerEnv("DATABASE_URL"),
+    supabaseUrl: readServerEnv("SUPABASE_URL"),
+    supabaseAnonKey: readServerEnv("SUPABASE_ANON_KEY"),
+    supabaseServiceRoleKey: readServerEnv("SUPABASE_SERVICE_ROLE_KEY"),
     aiApiKey: readServerEnv("AI_API_KEY"),
     allowedOrigin: readServerEnv("ALLOWED_ORIGIN"),
   };

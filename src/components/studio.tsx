@@ -2332,6 +2332,7 @@ export default function Studio() {
 
       <AuthPrototypeModal
         open={authModalOpen}
+        activeProject={activeProject}
         onClose={() => setAuthModalOpen(false)}
       />
 
